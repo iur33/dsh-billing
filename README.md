@@ -122,20 +122,25 @@ config:
       pro:   { label: DeepSeek-V4-Pro,     cacheHit: 0.30, cacheMiss: 9, output: 27 }
       local: { label: Local, cacheHit: 0, cacheMiss: 0, output: 0 }
     rules:
+      - { contains: pro, tier: pro }
       - { contains: flash, tier: flash }      # 模型 id 包含该子串（不区分大小写）
       - { regex: '^my-local-', tier: local }  # 或使用正则
 ```
 
-`rules` 按顺序匹配，命中即停；都未命中时使用 `defaultTier`，并在明细中标注「兜底档」。
+内置档位可以只改一个字段，其余费率继承该档位。新增档位需要完整的三个非负费率，不完整的档位及其规则会被忽略。配置 `rules` 会替换整组默认规则，按顺序匹配，命中即停。都未命中时使用 `defaultTier`，并在明细中标注「兜底档」。
+
+更改峰谷模式或生效的节假日集合会使原会话检查点失效，需要宿主从事件日志重放。请保留原始日志。只改价格可直接重算。插件同步自动沿用会话定价，改价后请重新同步旧快照。独立运行脚本时用 `--prices config.json` 指定同一套价格配置。
 
 ## 多机汇总
+
+**数据保留**　快照包含汇总机名、机器标签、SSH 主机别名、汇总时区、金额和用量。总计覆盖所有读到的记录，按日明细默认仅保留近 400 天。快照没有自动删除期限。停用同步和推送后，在各机器分别删除 `$DSH_HOME/billing/fleet.json`（或自定义路径）。删除快照不会删除原始日志。
 
 一台机器充当汇总机，通过 SSH 读取另一台机器上的 DSH 会话日志。对端只需要 **Node** 与 **SSH 免密登录**：不必安装插件、不必开放端口，也不必使用 Tailscale——只要 SSH 能连通即可。
 
 工作方式：
 
 1. 汇总机运行 `scripts/bill.mjs`，扫描本机 `$DSH_HOME/sessions` 下的会话日志；
-2. 通过 `ssh <host> "node -"` 把 `scripts/remote-usage.mjs` 交给远端执行，远端只回传用量记录（时间、模型、四个 token 桶），不传价格、不落文件；
+2. 通过 `ssh <host> "node -"` 把 `scripts/remote-usage.mjs` 交给远端执行，远端只回传用量记录（时间、provider、模型、用于去重的 message.id 和四个 token 桶），不传价格、不落文件；
 3. 两边记录在汇总机上用同一套价格与口径折算，按天合并，写入 `$DSH_HOME/billing/fleet.json`；
 4. 插件在 `127.0.0.1` 上提供 `GET /dsh-billing/fleet` 与 `POST /dsh-billing/sync`，面板打开时读取；快照超过 5 分钟会自动同步一次，也可以点「同步」手动刷新。
 

@@ -158,4 +158,16 @@ const peakProjection = createProjection(config);
 const peakState = peakProjection.apply(peakProjection.init({}, 0), at('2026-10-30T22:00:00+08:00', 't6'));
 assert.equal(peakProjection.wire.view(peakState).peakSpend.toFixed(2), '2.00');
 
+const partial = resolveConfig({ tiers: { pro: { output: 30 }, extra: { output: 2 } } });
+assert.deepEqual(partial.tiers.pro, { ...config.tiers.pro, output: 30 });
+assert.equal(partial.tiers.extra, undefined);
+assert.equal(resolveConfig({ tiers: { pro: null } }).tiers.pro.cacheMiss, 9);
+assert.notEqual(peakProjection.stateVersion, timedProjection.stateVersion);
+assert.throws(() => timedProjection.stateSchema.parse(peakState), /replay/);
+assert.throws(() => timedProjection.wire.view(peakState), /replay/);
+assert.notEqual(createProjection(partial).stateVersion, timedProjection.stateVersion);
+assert.equal(createProjection(partial).stateVersion, createProjection(resolveConfig()).stateVersion);
+assert.equal(timedProjection.wire.view(timedProjection.apply(timedProjection.init(),
+  at('2026-10-30T22:00:00+08:00', 't6'))).totalCost, 1);
+
 console.log('ok — billing fold, pricing, checkpoint, tariff and override checks passed');

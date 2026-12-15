@@ -20,17 +20,28 @@ if [ ! -d "$PROFILE_DIR" ]; then
   exit 1
 fi
 
+LINK="$PROFILE_DIR/node_modules/dsh-billing"
+if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then
+  echo "refusing to replace existing installation: $LINK" >&2
+  exit 1
+fi
+if [ -L "$PATCH" ] || { [ -e "$PATCH" ] && [ ! -f "$PATCH" ]; }; then
+  echo "expected a regular patch file: $PATCH" >&2
+  exit 1
+fi
+umask 077
 mkdir -p "$PROFILE_DIR/node_modules"
-ln -sfn "$PLUGIN_DIR" "$PROFILE_DIR/node_modules/dsh-billing"
-
-if grep -q "^[[:space:]]*- id: 'billing'\|^[[:space:]]*- id: billing" "$PATCH" 2>/dev/null; then
+tmp=$(mktemp "$PROFILE_DIR/.billing.XXXXXXXX")
+trap 'rm -f "$tmp"' EXIT
+if [ -f "$PATCH" ] && grep -Eq "^[[:space:]]*- id: ['\"]?billing['\"]?[[:space:]]*(#.*)?$" "$PATCH"; then
+  ln -sfn "$PLUGIN_DIR" "$LINK"
   echo "patch row already present in $PATCH (left untouched)"
 else
-  cp "$PATCH" "$PATCH.bak-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
-  # A lone `[]` document cannot be followed by block entries.
-  if grep -q '^[[:space:]]*\[\][[:space:]]*$' "$PATCH" 2>/dev/null; then
-    grep -v '^[[:space:]]*\[\][[:space:]]*$' "$PATCH" > "$PATCH.tmp"
-    mv "$PATCH.tmp" "$PATCH"
+  if [ -f "$PATCH" ]; then
+    backup=$(mktemp "$PATCH.bak-XXXXXXXX")
+    cp "$PATCH" "$backup" || { echo "backup failed: $PATCH" >&2; exit 1; }
+    # Only remove a document-level empty list, preserving comments and nested values.
+    sed -E 's/^\[\][[:space:]]*(#.*)?$/\1/' "$PATCH" > "$tmp"
   fi
   {
     printf '\n- insert:\n    - id: billing\n      name: '"'"'dsh-billing'"'"'\n'
@@ -38,7 +49,9 @@ else
       printf '      config:\n        fleet:\n          sshHost: %s\n' "$SSH_HOST"
       [ "$SSH_LABEL" = "$SSH_HOST" ] || printf '          label: %s\n' "$SSH_LABEL"
     fi
-  } >> "$PATCH"
+  } >> "$tmp"
+  ln -sfn "$PLUGIN_DIR" "$LINK"
+  mv "$tmp" "$PATCH"
   echo "added billing row to $PATCH"
 fi
 

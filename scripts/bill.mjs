@@ -31,6 +31,7 @@ function parseArgs(argv) {
     if (arg === '--host') args.host = argv[++index] ?? null;
     else if (arg === '--label') args.label = argv[++index] ?? null;
     else if (arg === '--home') args.home = argv[++index] ?? null;
+    else if (arg === '--output') args.output = argv[++index];
     else if (arg === '--prices') args.prices = argv[++index] ?? null;
     else if (arg === '--keep-days') args.keepDays = Number(argv[++index]);
     else if (arg === '--push') args.push = argv[++index] ?? null;
@@ -41,7 +42,7 @@ function parseArgs(argv) {
     else if (arg === '--json') args.json = true;
     else if (arg === '--no-local') args.local = false;
     else if (arg === '--help' || arg === '-h') {
-      process.stdout.write('usage: bill.mjs [--host <ssh-host>] [--label <name>] [--home <dsh-home>] [--prices <config.json>] [--keep-days <n>] [--write] [--json] [--no-local] [--push <ssh-host>] [--push-path <remote-file>] [--tariff peak|time] [--holidays YYYY-MM-DD,...]\n');
+      process.stdout.write('usage: bill.mjs [--host <ssh-host>] [--label <name>] [--home <dsh-home>] [--prices <config.json|->] [--output <file>] [--keep-days <n>] [--write] [--json] [--no-local] [--push <ssh-host>] [--push-path <remote-file>] [--tariff peak|time] [--holidays YYYY-MM-DD,...]\n');
       process.exit(0);
     } else {
       process.stderr.write(`bill: unknown argument ${arg}\n`);
@@ -54,6 +55,11 @@ function parseArgs(argv) {
 /** Load a JSON config override for prices, if one was named. */
 function loadConfig(path) {
   if (path === null) return resolveConfig();
+  if (path === '-') {
+    const payload = JSON.parse(readFileSync(0, 'utf8'));
+    if (payload?.version !== 1 || !payload.prices) throw new Error('unsupported price payload');
+    return resolveConfig(payload.prices);
+  }
   return resolveConfig(JSON.parse(readFileSync(path, 'utf8')));
 }
 
@@ -231,7 +237,7 @@ const fleet = fleetDoc(machines, config, now);
 
 let written = null;
 if (args.write) {
-  written = join(home, 'billing', 'fleet.json');
+  written = args.output ?? join(home, 'billing', 'fleet.json');
   mkdirSync(dirname(written), { recursive: true });
   writeFileSync(written, JSON.stringify(fleet, null, 2));
   if (!args.json) process.stderr.write(`wrote ${written}\n`);

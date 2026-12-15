@@ -15,3 +15,7 @@ jobs:
       - run: node test/verify.mjs
       - run: node test/ledger.mjs
       - run: node test/render.mjs
+        env:
+          TZ: UTC
+      - run: TZ=Asia/Shanghai node test/render.mjs
+      - run: sh test/install.sh

@@ -104,6 +104,9 @@ sandbox.addEventListener = () => {};
 sandbox.removeEventListener = () => {};
 sandbox.globalThis = sandbox;
 sandbox.__ModuleLoader__ = { load: (definition) => { sandbox.definition = definition; } };
+sandbox.Date = class extends Date {
+  static now() { return new Date(2026, 9, 30, 12).getTime(); }
+};
 vm.createContext(sandbox);
 vm.runInContext(source, sandbox, { filename: 'client.js' });
 
@@ -207,6 +210,12 @@ assert.equal(all.cost.toFixed(2), '35.78', 'all time includes September');
 assert.equal(day.machines.length, 2);
 assert.equal(day.machines[0].label, 'studio.local', 'machines sorted by cost');
 assert.equal(day.calls, 1085);
+const trimmed = { ...FLEET, total: { cost: 50, calls: 1300 },
+  machines: [{ id: 'mac', cost: 50, calls: 1300 }] };
+const lifetime = exports.__sumPeriod(trimmed, 'all', now);
+assert.equal(lifetime.cost, 50);
+assert.equal(lifetime.machines[0].calls, 1300);
+assert.equal(exports.__sumPeriod(trimmed, 'today', now).calls, 1085);
 
 // --- render ------------------------------------------------------------------
 assert.equal(mount(registered.component, { useProjection: () => undefined, t }).tree, null);

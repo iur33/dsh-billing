@@ -12,13 +12,14 @@
   },
   "files": [
     "lib",
+    "assets/demo.png",
     "scripts",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node test/verify.mjs && node test/ledger.mjs && node test/render.mjs"
+    "test": "node test/verify.mjs && node test/ledger.mjs && node test/render.mjs && sh test/install.sh"
   },
   "engines": {
     "node": ">=22.15"

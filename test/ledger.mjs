@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 import { aggregateUsage, collectUsage, dayKey, readSessionText } from '../lib/ledger.js';
-import { resolveConfig } from '../lib/pricing.js';
+import { execFileSync } from 'node:child_process';
+import { createProjection } from '../lib/projection.js';
+import { encodePrices, resolveConfig } from '../lib/pricing.js';
 
 const config = resolveConfig({ tariff: 'peak' });
 const home = mkdtempSync(join(tmpdir(), 'billing-ledger-'));
@@ -95,6 +97,23 @@ assert.equal(empty.records.length, 0);
 // Frame splitting is observable directly.
 const raw = readSessionText(join(home, 'sessions', 'ws', 's1', 'session.v4.jsonl.zstd'));
 assert.equal(raw.trim().split('\n').length, 3);
+
+// Use the exact same stdin payload as the sync route, without SSH.
+const prices = resolveConfig({
+  tariff: 'time', holidays: ['2026-10-30'], currency: 'USD', symbol: '$',
+  tiers: { pro: { output: 30 } }, rules: [{ regex: '-Pro-', tier: 'pro' }],
+  defaultTier: null, offPeakRatio: 0.25,
+});
+const projection = createProjection(prices);
+const event = JSON.parse(message(2, late, 'm3', 100_000, 0, 10_000, 'DeepSeek-V4-Pro-0813'));
+const session = projection.wire.view(projection.apply(projection.init(), event));
+const fleet = JSON.parse(execFileSync(process.execPath,
+  ['scripts/bill.mjs', '--home', home, '--json', '--prices', '-'],
+  { input: encodePrices(prices), encoding: 'utf8' }));
+assert.equal(fleet.currency, 'USD');
+assert.equal(fleet.symbol, '$');
+assert.equal(fleet.total.cost.toFixed(4), '0.3000');
+assert.equal(fleet.total.cost, session.totalCost);
 
 rmSync(home, { recursive: true, force: true });
 console.log('ok — ledger logs, frames, dedupe, days and pricing passed');
